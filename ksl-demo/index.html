@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8f2">
+  <meta name="description" content="웹캠으로 한국수어 지문자를 읽고, 단어를 따라 하며 연습하세요.">
+  <title>손글 · 한국수어 지문자</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./ksl-predict-55.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <span class="brand">손글<span aria-hidden="true">.</span></span>
+      <span class="event">CSC Winter Sparkathon</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <h1>한국수어 지문자</h1>
+      <p>손모양으로 한글을 입력하거나, 단어를 한 글자씩 연습해 보세요.</p>
+    </div>
+    <nav class="modes" aria-label="사용 모드">
+      <button type="button" id="recognition-mode" aria-pressed="true">인식</button>
+      <button type="button" id="practice-mode" aria-pressed="false">학습</button>
+    </nav>
+    <div class="workspace">
+      <section class="camera" aria-labelledby="camera-title">
+        <div class="section-head">
+          <h2 id="camera-title">카메라</h2>
+          <span id="camera-state">꺼짐</span>
+        </div>
+        <div class="viewfinder">
+          <video id="camera-video" autoplay playsinline muted aria-label="카메라 미리보기" hidden></video>
+          <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <div id="camera-empty" class="camera-empty">
+            <p id="camera-message">손을 화면 안에 보여 주세요.</p>
+            <button id="camera-start" class="primary" type="button">카메라 켜기</button>
+          </div>
+        </div>
+        <div class="camera-help">
+          <p id="tracking-status" role="status">카메라 영상은 이 기기의 브라우저에서 처리됩니다.</p>
+          <button id="camera-stop" type="button" hidden>카메라 끄기</button>
+        </div>
+      </section>
+      <div class="results">
+        <section id="recognition-panel" class="work-panel" aria-labelledby="output-title">
+          <h2 id="output-title">인식한 글자</h2>
+          <p class="hint">손모양을 잠깐 유지하면 입력됩니다. 같은 글자를 다시 쓰려면 손을 잠시 화면 밖으로 내리세요.</p>
+          <output id="transcript" class="transcript" aria-label="조합된 한글" aria-live="polite">—</output>
+          <p id="jamo" class="jamo" aria-label="입력한 자모">입력한 자모가 여기에 표시됩니다.</p>
+          <div class="actions">
+            <button id="space" type="button" disabled>띄어쓰기</button>
+            <button id="backspace" type="button" disabled>지우기</button>
+            <button id="clear" type="button" disabled>초기화</button>
+            <button id="copy" type="button" disabled>복사</button>
+          </div>
+          <p id="edit-status" class="edit-status" role="status"></p>
+        </section>
+        <section id="practice-panel" class="work-panel" aria-labelledby="practice-title" hidden>
+          <div class="section-head">
+            <h2 id="practice-title">연습 단어</h2>
+            <span id="practice-count">0 / 4</span>
+          </div>
+          <p id="practice-word" class="practice-word"></p>
+          <ol id="practice-steps" class="practice-steps" aria-label="따라 할 자모"></ol>
+          <p id="practice-feedback" class="hint" role="status"></p>
+          <div class="actions">
+            <button id="practice-reset" type="button">다시 연습</button>
+            <button id="practice-next" type="button">다음 단어</button>
+          </div>
+        </section>
+        <section class="candidate-panel" aria-labelledby="candidate-title">
+          <div class="section-head">
+            <h2 id="candidate-title">인식 후보</h2>
+            <span>상위 3개 · 신뢰도</span>
+          </div>
+          <ol id="candidates" class="candidates" aria-label="인식 후보 및 신뢰도"></ol>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer class="wrap footer">
+    <p>정적 지문자 31자 · 동작 지문자 ㅆ 제외</p>
+    <p>학습 데이터 <a href="https://www.aihub.or.kr/aihubdata/data/view.do?currMenu=115&amp;dataSetSn=103&amp;topMenu=100">AI Hub 수어영상</a> · <a href="https://github.com/yeseoung/i_can_see_your_voice">yeseoung/i_can_see_your_voice</a></p>
+  </footer>
+</body>
+</html>

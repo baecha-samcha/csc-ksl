@@ -1,0 +1,10 @@
+/.wrangler/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+/csc-ksl-build-starter.md
+/ksl-yeseoung.json
+/ksl-data.json

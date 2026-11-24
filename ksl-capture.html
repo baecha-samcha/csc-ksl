@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KSL 지문자 데이터 수집</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 0 auto; padding: 16px; background: #111; color: #eee; }
+  h1 { font-size: 20px; margin: 8px 0 4px; }
+  .sub { color: #aaa; font-size: 14px; margin-bottom: 16px; }
+  #stage { position: relative; width: 100%; aspect-ratio: 4/3; background: #000; border-radius: 12px; overflow: hidden; }
+  #video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  #overlay { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); }
+  #bigChar { position: absolute; top: 12px; left: 16px; font-size: 72px; font-weight: 800; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,.8); }
+  #status { position: absolute; bottom: 12px; left: 16px; font-size: 18px; font-weight: 700; color: #7dff9b; text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+  #countdown { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 120px; font-weight: 800; color: #ffd54d; text-shadow: 0 4px 24px rgba(0,0,0,.9); pointer-events: none; }
+  .row { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+  button { padding: 12px 18px; font-size: 16px; border: none; border-radius: 10px; cursor: pointer; background: #2f7bff; color: #fff; font-weight: 700; }
+  button.secondary { background: #333; color: #eee; }
+  button:disabled { opacity: .4; cursor: default; }
+  #progress { font-size: 15px; margin: 8px 0; }
+  #barWrap { height: 10px; background: #333; border-radius: 5px; overflow: hidden; margin-bottom: 12px; }
+  #bar { height: 100%; width: 0%; background: #2f7bff; transition: width .2s; }
+  #grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 8px; }
+  .chip { text-align: center; padding: 8px 0; border-radius: 8px; background: #222; font-size: 18px; }
+  .chip.done { background: #1d5c2e; color: #b9ffce; }
+  .chip.current { background: #2f7bff; color: #fff; outline: 2px solid #fff; }
+  .howto { font-size: 14px; color: #bbb; line-height: 1.6; background: #1c1c1c; padding: 12px; border-radius: 10px; margin-top: 16px; }
+  .howto b { color: #fff; }
+</style>
+</head>
+<body>
+<h1>KSL 지문자 데이터 수집</h1>
+<div class="sub">글자당 5초 들고 있기만 하면 돼. 사진은 저장 안 하고 손 랜드마크만 JSON으로 저장해.</div>
+
+<div id="stage">
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="overlay"></canvas>
+  <div id="bigChar">ㄱ</div>
+  <div id="status">카메라 준비 중…</div>
+  <div id="countdown"></div>
+</div>
+
+<div id="progress">0 / 32자 완료 · 0개 샘플</div>
+<div id="barWrap"><div id="bar"></div></div>
+
+<div class="row">
+  <button id="btnStart">수집 시작</button>
+  <button id="btnPause" class="secondary" disabled>일시정지</button>
+  <button id="btnRedo" class="secondary" disabled>이 글자 다시 찍기</button>
+  <button id="btnSkip" class="secondary" disabled>건너뛰기</button>
+  <button id="btnDownload" class="secondary" disabled>JSON 다운로드</button>
+</div>
+
+<div id="grid"></div>
+
+<div class="howto">
+  <b>사용법</b><br>
+  1. 카메라 권한 허용하고 손이 화면에 들어오는지 확인해 (초록 뼈대가 뜨면 감지 중).<br>
+  2. 수집 시작을 누르면 3-2-1 카운트다운 뒤 5초간 자동 캡처돼. 들고 있는 동안 손을 살짝 기울이거나 가까이·멀리 움직여줘.<br>
+  3. 끝나면 다음 글자로 자동 이동해. 32자 끝나면 JSON 다운로드 버튼이 켜져.<br>
+  4. 다운로드한 <b>ksl-data.json</b>이 학습용 데이터야. 사진 파일은 하나도 안 만들어져.
+</div>
+
+<script type="module">
+import { FilesetResolver, HandLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const CHARS = ["ㄱ","ㄴ","ㄷ","ㄹ","ㅁ","ㅂ","ㅅ","ㅆ","ㅇ","ㅈ","ㅊ","ㅋ","ㅌ","ㅍ","ㅎ",
+               "ㅏ","ㅐ","ㅑ","ㅒ","ㅓ","ㅔ","ㅕ","ㅖ","ㅗ","ㅚ","ㅛ","ㅜ","ㅟ","ㅠ","ㅡ","ㅢ","ㅣ"];
+const CAPTURE_MS = 5000;      // 글자당 캡처 시간
+const SAMPLE_EVERY_MS = 150;  // 샘플 간격 → 글자당 약 33개
+const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+
+const video = document.getElementById("video");
+const canvas = document.getElementById("overlay");
+const ctx = canvas.getContext("2d");
+const bigChar = document.getElementById("bigChar");
+const statusEl = document.getElementById("status");
+const countdownEl = document.getElementById("countdown");
+const progressEl = document.getElementById("progress");
+const barEl = document.getElementById("bar");
+const gridEl = document.getElementById("grid");
+const btnStart = document.getElementById("btnStart");
+const btnPause = document.getElementById("btnPause");
+const btnRedo = document.getElementById("btnRedo");
+const btnSkip = document.getElementById("btnSkip");
+const btnDownload = document.getElementById("btnDownload");
+
+let handLandmarker = null;
+let running = false;        // 수집 루프 동작 중
+let paused = false;
+let phase = "idle";         // idle | countdown | capture | done
+let currentIdx = 0;
+let captureStart = 0;
+let lastSampleAt = 0;
+let lastVideoTime = -1;
+let latestLandmarks = null;
+const data = {};            // { char: [ [ {x,y,z} x21 ], ... ] }
+const doneSet = new Set();
+
+// 진행 그리드
+CHARS.forEach((c, i) => {
+  const d = document.createElement("div");
+  d.className = "chip";
+  d.id = "chip-" + i;
+  d.textContent = c;
+  d.onclick = () => { if (!running || paused) jumpTo(i); };
+  gridEl.appendChild(d);
+});
+
+function render() {
+  bigChar.textContent = CHARS[currentIdx];
+  const doneCount = doneSet.size;
+  const totalSamples = Object.values(data).reduce((s, a) => s + a.length, 0);
+  progressEl.textContent = `${doneCount} / 32자 완료 · ${totalSamples}개 샘플`;
+  barEl.style.width = (doneCount / 32 * 100) + "%";
+  CHARS.forEach((_, i) => {
+    const chip = document.getElementById("chip-" + i);
+    chip.classList.toggle("done", doneSet.has(i));
+    chip.classList.toggle("current", i === currentIdx);
+  });
+  btnDownload.disabled = totalSamples === 0;
+  btnRedo.disabled = !running && !doneSet.has(currentIdx);
+  btnSkip.disabled = !running;
+}
+
+function jumpTo(i) {
+  currentIdx = i;
+  phase = "idle";
+  countdownEl.textContent = "";
+  statusEl.textContent = "대기 중 — 수집 시작을 눌러줘";
+  render();
+}
+
+async function init() {
+  statusEl.textContent = "모델 로딩 중…";
+  const vision = await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+  );
+  handLandmarker = await HandLandmarker.createFromOptions(vision, {
+    baseOptions: { modelAssetPath: MODEL_URL },
+    runningMode: "VIDEO",
+    numHands: 1
+  });
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+  video.srcObject = stream;
+  await new Promise(r => video.onloadedmetadata = r);
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  statusEl.textContent = "준비 완료 — 수집 시작을 눌러줘";
+  requestAnimationFrame(loop);
+  render();
+}
+
+function loop() {
+  if (video.currentTime !== lastVideoTime && video.readyState >= 2) {
+    lastVideoTime = video.currentTime;
+    const result = handLandmarker.detectForVideo(video, performance.now());
+    latestLandmarks = (result.landmarks && result.landmarks.length > 0) ? result.landmarks[0] : null;
+    draw(result);
+    if (phase === "capture" && running && !paused && latestLandmarks) {
+      const now = performance.now();
+      if (now - lastSampleAt >= SAMPLE_EVERY_MS) {
+        lastSampleAt = now;
+        const c = CHARS[currentIdx];
+        (data[c] = data[c] || []).push(latestLandmarks.map(p => ({ x: +p.x.toFixed(4), y: +p.y.toFixed(4), z: +p.z.toFixed(4) })));
+        render();
+      }
+      if (now - captureStart >= CAPTURE_MS) finishChar();
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+function draw(result) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!result.landmarks) return;
+  for (const lm of result.landmarks) {
+    // 연결선
+    ctx.strokeStyle = "#7dff9b";
+    ctx.lineWidth = 2;
+    for (const conn of HandLandmarker.HAND_CONNECTIONS) {
+      const a = lm[conn.start], b = lm[conn.end];
+      ctx.beginPath();
+      ctx.moveTo(a.x * canvas.width, a.y * canvas.height);
+      ctx.lineTo(b.x * canvas.width, b.y * canvas.height);
+      ctx.stroke();
+    }
+    // 점
+    ctx.fillStyle = "#ffd54d";
+    for (const p of lm) {
+      ctx.beginPath();
+      ctx.arc(p.x * canvas.width, p.y * canvas.height, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function startCaptureForCurrent() {
+  phase = "countdown";
+  for (let n = 3; n >= 1; n--) {
+    if (!running || paused) return;
+    countdownEl.textContent = n;
+    statusEl.textContent = `${CHARS[currentIdx]} — 손 모양 준비해`;
+    await sleep(1000);
+  }
+  countdownEl.textContent = "";
+  if (!running || paused) return;
+  phase = "capture";
+  captureStart = performance.now();
+  lastSampleAt = 0;
+  statusEl.textContent = `${CHARS[currentIdx]} 캡처 중… 손을 살짝 움직여줘`;
+}
+
+function finishChar() {
+  phase = "idle";
+  doneSet.add(currentIdx);
+  const count = (data[CHARS[currentIdx]] || []).length;
+  statusEl.textContent = `${CHARS[currentIdx]} 완료 (${count}개 샘플)`;
+  render();
+  if (doneSet.size >= 32) {
+    running = false;
+    phase = "done";
+    statusEl.textContent = "전부 완료! JSON 다운로드 눌러줘";
+    btnStart.disabled = false;
+    btnStart.textContent = "처음부터 다시 수집";
+    btnPause.disabled = true;
+    return;
+  }
+  currentIdx = (currentIdx + 1) % 32;
+  while (doneSet.has(currentIdx)) currentIdx = (currentIdx + 1) % 32;
+  render();
+  if (running && !paused) startCaptureForCurrent();
+}
+
+btnStart.onclick = () => {
+  if (phase === "done" || doneSet.size >= 32) {
+    // 다시 수집
+    Object.keys(data).forEach(k => delete data[k]);
+    doneSet.clear();
+    currentIdx = 0;
+  }
+  running = true;
+  paused = false;
+  btnStart.disabled = true;
+  btnPause.disabled = false;
+  btnPause.textContent = "일시정지";
+  render();
+  startCaptureForCurrent();
+};
+
+btnPause.onclick = () => {
+  paused = !paused;
+  btnPause.textContent = paused ? "계속하기" : "일시정지";
+  statusEl.textContent = paused ? "일시정지 중" : "계속하는 중…";
+  if (!paused && phase !== "capture") startCaptureForCurrent();
+  render();
+};
+
+btnRedo.onclick = () => {
+  const c = CHARS[currentIdx];
+  delete data[c];
+  doneSet.delete(currentIdx);
+  phase = "idle";
+  countdownEl.textContent = "";
+  render();
+  if (running && !paused) startCaptureForCurrent();
+  else statusEl.textContent = `${c} — 다시 찍을 준비 됐어. 수집 시작을 눌러줘`;
+};
+
+btnSkip.onclick = () => {
+  phase = "idle";
+  countdownEl.textContent = "";
+  currentIdx = (currentIdx + 1) % 32;
+  render();
+  if (running && !paused) startCaptureForCurrent();
+};
+
+btnDownload.onclick = () => {
+  const blob = new Blob([JSON.stringify({ chars: CHARS, samplesPerChar: "video-captured", data }, null, 1)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "ksl-data.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+init().catch(e => {
+  statusEl.textContent = "초기화 실패: " + e.message;
+  console.error(e);
+});
+</script>
+</body>
+</html>
