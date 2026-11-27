@@ -9,6 +9,16 @@ const vowels = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"
 const finals = " ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ";
 const practiceWords = ["나무", "바다", "사람", "하늘", "학교", "사랑", "반갑다"];
 
+const practiceMeanings = {
+  나무: "tree",
+  바다: "sea",
+  사람: "person",
+  하늘: "sky",
+  학교: "school",
+  사랑: "love",
+  반갑다: "nice to meet you"
+};
+
 const sampleInterval = 65;
 const holdDuration = 650;
 const releaseDuration = 250;
@@ -64,7 +74,7 @@ function renderTranscript() {
   $("transcript").textContent = composeHangul(transcript) || "—";
   $("jamo").textContent = transcript.length
     ? transcript.map(token => token === " " ? "␣" : token).join(" ")
-    : "입력한 자모가 여기에 표시됩니다.";
+    : "Entered Hangul letters will appear here.";
   $("space").disabled = !transcript.length || transcript.at(-1) === " ";
   for (const id of ["backspace", "clear", "copy"]) $(id).disabled = !transcript.length;
   $("edit-status").textContent = "";
@@ -73,7 +83,7 @@ function renderTranscript() {
 function renderPractice(feedback) {
   const word = practiceWords[wordIndex];
   const target = decomposeHangul(word);
-  $("practice-word").textContent = word;
+  $("practice-word").textContent = word + " (" + practiceMeanings[word] + ")";
   $("practice-count").textContent = step + " / " + target.length;
   $("practice-steps").replaceChildren(...target.map((letter, i) => {
     const item = document.createElement("li");
@@ -81,13 +91,13 @@ function renderPractice(feedback) {
     if (i === step) item.setAttribute("aria-current", "step");
     if (i < step) {
       item.className = "done";
-      item.setAttribute("aria-label", letter + " 정답");
+      item.setAttribute("aria-label", letter + " (correct)");
     }
     return item;
   }));
   $("practice-feedback").textContent = feedback ?? (step === target.length
-    ? "정답입니다. 다음 단어를 연습해 보세요."
-    : target[step] + " 손모양을 보여 주세요.");
+    ? "Correct! Try the next word."
+    : "Show the handshape for " + target[step] + ".");
 }
 
 function accept(label) {
@@ -102,7 +112,7 @@ function accept(label) {
     step++;
     renderPractice();
   } else {
-    $("practice-feedback").textContent = label + "(으)로 인식했어요. " + expected + " 손모양을 다시 보여 주세요.";
+    $("practice-feedback").textContent = "Recognized " + label + ". Try the handshape for " + expected + " again.";
   }
 }
 
@@ -156,18 +166,18 @@ function observe(result, time) {
     clearCandidate();
     missingSince ??= time;
     if (time - missingSince >= releaseDuration) lastAccepted = "";
-    describeTracking("손이 보이지 않아요. 한 손을 화면 가운데에 보여 주세요.");
+    describeTracking("No hand detected. Show one hand in the center of the frame.");
     return;
   }
   missingSince = null;
   if (result.confidence < minConfidence) {
     clearCandidate();
-    describeTracking("손모양이 불확실해요. 손가락이 모두 보이도록 자세를 유지해 주세요.");
+    describeTracking("Handshape unclear. Hold your hand so all fingers are visible.");
     return;
   }
   if (result.label === lastAccepted) {
     clearCandidate();
-    describeTracking("다음 글자를 보여 주세요. 같은 글자는 손을 잠시 내렸다가 다시 보여 주세요.");
+    describeTracking("Show the next letter. To repeat a letter, lower your hand briefly, then show it again.");
     return;
   }
   if (candidate !== result.label) {
@@ -180,9 +190,9 @@ function observe(result, time) {
     lastAccepted = candidate;
     clearCandidate();
     accept(lastAccepted);
-    describeTracking(lastAccepted + " 인식 완료.");
+    describeTracking("Recognized " + lastAccepted + ".");
   } else {
-    describeTracking("손모양을 잠깐 유지해 주세요.");
+    describeTracking("Hold the handshape briefly.");
   }
 }
 
@@ -225,10 +235,10 @@ function releaseCamera(message) {
   video.hidden = true;
   $("camera-empty").hidden = false;
   $("camera-start").disabled = false;
-  $("camera-start").textContent = "카메라 켜기";
+  $("camera-start").textContent = "Start camera";
   $("camera-stop").hidden = true;
-  $("camera-state").textContent = "꺼짐";
-  $("camera-message").textContent = "손을 화면 안에 보여 주세요.";
+  $("camera-state").textContent = "Off";
+  $("camera-message").textContent = "Show your hand in the frame.";
   describeTracking(message);
   clearTracking();
 }
@@ -236,15 +246,15 @@ function releaseCamera(message) {
 async function startCamera() {
   if (starting || camera) return;
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-    describeTracking("카메라를 쓰려면 HTTPS 또는 localhost에서 이 페이지를 열어 주세요.");
+    describeTracking("Open this page over HTTPS or on localhost to use the camera.");
     return;
   }
   starting = true;
   const request = ++cameraRequest;
   $("camera-start").disabled = true;
-  $("camera-state").textContent = "준비 중";
-  $("camera-message").textContent = "카메라 권한을 확인하고 있어요.";
-  describeTracking("브라우저의 카메라 권한을 허용해 주세요.");
+  $("camera-state").textContent = "Starting";
+  $("camera-message").textContent = "Checking camera permissions.";
+  describeTracking("Allow camera access in your browser.");
   let phase = "permission";
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -257,13 +267,13 @@ async function startCamera() {
     camera = stream;
     for (const track of stream.getVideoTracks()) {
       track.addEventListener("ended", () => {
-        if (request === cameraRequest) releaseCamera("카메라 연결이 끊겼어요. 다시 켜 주세요.");
+        if (request === cameraRequest) releaseCamera("Camera disconnected. Start it again.");
       }, { once: true });
     }
     $("camera-stop").hidden = false;
     phase = "assets";
-    $("camera-message").textContent = "인식 모델을 불러오고 있어요.";
-    describeTracking("인식 준비 중입니다. 첫 실행은 잠시 걸릴 수 있어요.");
+    $("camera-message").textContent = "Loading the recognition model.";
+    describeTracking("Setting up recognition. This may take a moment the first time.");
     const { model, detector } = await loadAssets();
     if (request !== cameraRequest) return;
     phase = "video";
@@ -273,8 +283,8 @@ async function startCamera() {
     starting = false;
     video.hidden = false;
     $("camera-empty").hidden = true;
-    $("camera-state").textContent = "켜짐";
-    describeTracking("오른손 하나를 화면 가운데에 보여 주세요.");
+    $("camera-state").textContent = "On";
+    describeTracking("Show your right hand in the center of the frame.");
 
     let lastVideoTime = -1;
     let sampledAt = -Infinity;
@@ -289,7 +299,7 @@ async function startCamera() {
           observe(hand ? predict(model, hand) : null, time);
         } catch (error) {
           console.error(error);
-          releaseCamera("인식이 끊겼어요. 카메라를 다시 켜 주세요.");
+          releaseCamera("Recognition stopped. Start the camera again.");
           return;
         }
       }
@@ -299,10 +309,10 @@ async function startCamera() {
   } catch (error) {
     if (request !== cameraRequest) return;
     console.error(error);
-    const message = phase === "assets" ? "인식 모델을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요."
-      : error.name === "NotAllowedError" ? "카메라 권한이 거부됐어요. 브라우저 설정에서 허용해 주세요."
-      : error.name === "NotFoundError" ? "연결된 카메라를 찾을 수 없어요."
-      : "카메라를 열 수 없어요. 다른 앱에서 사용 중인지 확인해 주세요.";
+    const message = phase === "assets" ? "Could not load the recognition model. Check your internet connection and try again."
+      : error.name === "NotAllowedError" ? "Camera access was denied. Allow access in your browser settings."
+      : error.name === "NotFoundError" ? "No camera found."
+      : "Could not open the camera. Check whether another app is using it.";
     releaseCamera(message);
   }
 }
@@ -318,7 +328,7 @@ function selectMode(selected) {
 }
 
 $("camera-start").addEventListener("click", startCamera);
-$("camera-stop").addEventListener("click", () => releaseCamera("카메라가 꺼져 있어요. 다시 켜면 입력을 이어갈 수 있습니다."));
+$("camera-stop").addEventListener("click", () => releaseCamera("Camera is off. Start it again to continue."));
 $("recognition-mode").addEventListener("click", () => selectMode("recognition"));
 $("practice-mode").addEventListener("click", () => selectMode("practice"));
 $("space").addEventListener("click", () => { transcript.push(" "); renderTranscript(); });
@@ -327,9 +337,9 @@ $("clear").addEventListener("click", () => { transcript.length = 0; renderTransc
 $("copy").addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(composeHangul(transcript));
-    $("edit-status").textContent = "복사했어요.";
+    $("edit-status").textContent = "Copied.";
   } catch {
-    $("edit-status").textContent = "복사할 수 없어요. 출력된 글자를 선택해 복사해 주세요.";
+    $("edit-status").textContent = "Could not copy. Select the recognized text and copy it manually.";
   }
 });
 $("practice-reset").addEventListener("click", () => { step = 0; clearCandidate(); renderPractice(); });
@@ -340,7 +350,7 @@ $("practice-next").addEventListener("click", () => {
   renderPractice();
 });
 window.addEventListener("pagehide", () => {
-  if (camera || starting) releaseCamera("이어서 하려면 카메라를 다시 켜 주세요.");
+  if (camera || starting) releaseCamera("Start the camera again to continue.");
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) clearCandidate();
