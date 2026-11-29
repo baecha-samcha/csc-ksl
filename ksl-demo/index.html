@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f8f2">
   <meta name="description" content="Use your webcam to recognize Korean Sign Language fingerspelling and practice words.">
-  <title>Songul · Korean Sign Language Fingerspelling</title>
+  <title>Baecha</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
   <script src="./ksl-predict-55.js" defer></script>
@@ -14,7 +14,7 @@
 <body>
   <header class="masthead">
     <div class="wrap masthead-inner">
-      <span class="brand">Songul<span aria-hidden="true">.</span></span>
+      <span class="brand">Baecha</span>
       <span class="event">CSC Winter Sparkathon</span>
     </div>
   </header>
@@ -34,7 +34,7 @@
           <span id="camera-state">Off</span>
         </div>
         <div class="viewfinder">
-          <video id="camera-video" autoplay playsinline muted aria-label="Camera preview" hidden></video>
+          <video id="camera-video" autoplay playsinline muted disablepictureinpicture aria-label="Camera preview" hidden></video>
           <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
           <div id="camera-empty" class="camera-empty">
             <p id="camera-message">Show your hand in the frame.</p>
